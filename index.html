@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>本地VR全景查看器</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.css"/>
+    <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.6/build/pannellum.js"></script>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        #panorama { 
+            width: 100vw; 
+            height: 100vh; 
+        }
+        
+        /* 自定义热点样式 */
+        .custom-hotspot {
+            width: 40px;
+            height: 40px;
+            background: rgba(255, 68, 68, 0.9);
+            border: 3px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(255,68,68,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+            font-size: 14px;
+            animation: pulse 2s infinite;
+            transition: transform 0.2s;
+        }
+        
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(255, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 10px rgba(255, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(255, 68, 68, 0); }
+        }
+        
+        .custom-hotspot:hover {
+            transform: scale(1.2);
+            background: #ff6b6b;
+        }
+        
+        /* 控制面板 */
+        .controls {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 15px;
+            border-radius: 8px;
+            z-index: 1000;
+            max-width: 300px;
+        }
+        
+        .controls h3 {
+            margin: 0 0 10px 0;
+            font-size: 16px;
+        }
+        
+        .controls button {
+            background: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-right: 5px;
+            margin-bottom: 5px;
+        }
+        
+        .controls button:hover {
+            background: #0056b3;
+        }
+        
+        .info {
+            font-size: 12px;
+            color: #ccc;
+            margin-top: 10px;
+            line-height: 1.4;
+        }
+
+        /* 底部场景导航栏 */
+        .scene-nav {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            z-index: 1000;
+            background: rgba(0,0,0,0.6);
+            padding: 10px;
+            border-radius: 8px;
+        }
+        
+        .scene-thumb {
+            width: 80px;
+            height: 60px;
+            background: rgba(255,255,255,0.2);
+            border: 2px solid white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-size: 12px;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        
+        .scene-thumb:hover {
+            background: rgba(255,255,255,0.4);
+            transform: scale(1.05);
+        }
+        
+        .scene-thumb.active {
+            background: rgba(0,123,255,0.6);
+            border-color: #007bff;
+        }
+    </style>
+</head>
+<body>
+
+<div id="panorama"></div>
+
+<div class="controls">
+    <h3>VR全景控制台</h3>
+    <button onclick="toggleFullscreen()">全屏模式</button>
+    <button onclick="toggleGyro()">陀螺仪开关</button>
+    <div class="info">
+        操作说明：<br>
+        • 鼠标拖拽：旋转视角<br>
+        • 滚轮：缩放<br>
+        • 点击红点：跳转到该点位<br>
+        • 手机访问：点击"陀螺仪开关"后横屏可进入VR模式
+    </div>
+</div>
+
+<div class="scene-nav" id="sceneNav"></div>
+
+<script>
+// ==========================================
+// 场景配置数据（确保图片文件名与实际文件一致）
+// ==========================================
+const scenesConfig = {
+    default: {
+        firstScene: "main",
+        sceneFadeDuration: 1000,
+        autoLoad: true
+    },
+    scenes: {
+        main: {
+            title: "主广场航拍点",
+            hfov: 110,
+            pitch: 0,
+            yaw: 0,
+            type: "equirectangular",
+            panorama: "./851c2cc0be2edfc40558ebde6a5c6402.jpg",  // 确保此文件存在于同文件夹
+            hotSpots: [
+                {
+                    pitch: -45.52,
+                    yaw: -148.38,
+                    type: "scene",
+                    text: "1",
+                    cssClass: "custom-hotspot",
+                    sceneId: "east"
+                }
+            ]
+        },
+        east: {
+            title: "东侧航拍点",
+            hfov: 110,
+            pitch: 0,
+            yaw: 0,
+            type: "equirectangular",
+            panorama: "./61678f50ae0ab383273e812a3146cff8.jpg",  // 确保此文件存在于同文件夹
+            hotSpots: [
+                {
+                    pitch: -10,      // 请根据实际位置调整：对准main航拍点
+                    yaw: 30,         // 请根据实际位置调整
+                    type: "scene",
+                    text: "返回主广场",
+                    cssClass: "custom-hotspot",
+                    sceneId: "main"
+                }
+            ]
+        }
+    }
+};
+
+// 初始化全景查看器
+const viewer = pannellum.viewer('panorama', scenesConfig);
+
+// ==========================================
+// 生成底部场景导航栏
+// ==========================================
+const sceneNav = document.getElementById('sceneNav');
+const sceneIds = Object.keys(scenesConfig.scenes);
+
+sceneIds.forEach((sceneId) => {
+    const thumb = document.createElement('div');
+    thumb.className = 'scene-thumb';
+    thumb.innerText = scenesConfig.scenes[sceneId].title;
+    thumb.onclick = () => viewer.loadScene(sceneId);
+    sceneNav.appendChild(thumb);
+});
+
+// 监听场景切换，更新导航栏高亮
+viewer.on('scenechange', function(sceneId) {
+    document.querySelectorAll('.scene-thumb').forEach((thumb, index) => {
+        if (sceneIds[index] === sceneId) {
+            thumb.classList.add('active');
+        } else {
+            thumb.classList.remove('active');
+        }
+    });
+});
+
+// 初始化高亮第一个场景
+setTimeout(() => {
+    const firstThumb = document.querySelector('.scene-thumb');
+    if (firstThumb) firstThumb.classList.add('active');
+}, 100);
+
+// ==========================================
+// 控制功能
+// ==========================================
+function toggleFullscreen() {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen();
+    } else {
+        document.exitFullscreen();
+    }
+}
+
+function toggleGyro() {
+    if (viewer.isOrientationActive && viewer.isOrientationActive()) {
+        viewer.stopOrientation();
+        alert("已关闭陀螺仪");
+    } else {
+        viewer.startOrientation();
+        alert("已开启陀螺仪，请横屏手持手机移动查看");
+    }
+}
+
+// 监听场景加载完成
+viewer.on('load', function() {
+    console.log("全景图加载完成");
+});
+
+// 错误处理
+viewer.on('error', function(err) {
+    console.error("加载错误:", err);
+    alert("图片加载失败，请检查：\n1. 图片路径是否正确\n2. 是否通过本地服务器访问（而非直接双击打开）\n3. 文件名是否包含中文或特殊字符");
+});
+</script>
+
+</body>
+</html>
